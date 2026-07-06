@@ -62,4 +62,11 @@ class CustomerController extends Controller
         $customer->delete();
         return redirect()->route('customers.index')->with('success', 'Customer deleted.');
     }
+
+    public function show(Customer $customer)
+    {
+        $customer->load(['sales' => fn($q) => $q->latest(), 'payments' => fn($q) => $q->latest()]);
+
+        return view('customers.show', compact('customer'));
+    }
 }

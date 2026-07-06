@@ -21,7 +21,9 @@ Route::middleware('auth')->group(function () {
 
     Route::resource('categories', CategoryController::class)->except('show');
     Route::resource('products', ProductController::class)->except('show');
-    Route::resource('customers', CustomerController::class)->except('show');
+    Route::resource('customers', CustomerController::class);
+    Route::post('/customers/{customer}/payments', [\App\Http\Controllers\CustomerPaymentController::class, 'store'])->name('customers.payments.store');
+
 
     Route::get('/sales', [SaleController::class, 'index'])->name('sales.index');
     Route::get('/sales/{sale}', [SaleController::class, 'show'])->name('sales.show');

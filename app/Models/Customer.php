@@ -15,4 +15,14 @@ class Customer extends Model
     {
         return $this->hasMany(Sale::class);
     }
+
+    public function payments()
+    {
+        return $this->hasMany(CustomerPayment::class);
+    }
+
+    public function unpaidSales()
+    {
+        return $this->sales()->where('due_amount', '>', 0)->oldest();
+    }
 }

@@ -63,6 +63,7 @@
             <div class="bg-white p-4 rounded-lg shadow">
                 <p class="text-xs text-gray-500">Outstanding Dues</p>
                 <p class="text-xl font-bold text-red-600">Rs. {{ number_format($totalDue, 2) }}</p>
+                <p class="text-[10px] text-gray-400 mt-1">Already included in Total Sales &amp; Profit above</p>
             </div>
         </div>
 

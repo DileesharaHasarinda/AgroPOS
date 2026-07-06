@@ -35,6 +35,7 @@
                             Rs. {{ number_format($customer->due_balance, 2) }}
                         </td>
                         <td class="px-4 py-2 space-x-2">
+                            <a href="{{ route('customers.show', $customer) }}" class="text-green-600">View</a>
                             <a href="{{ route('customers.edit', $customer) }}" class="text-blue-600">Edit</a>
                             <form action="{{ route('customers.destroy', $customer) }}" method="POST" class="inline"
                                 onsubmit="return confirm('Delete this customer?')">
