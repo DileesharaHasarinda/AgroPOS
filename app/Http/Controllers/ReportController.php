@@ -2,17 +2,45 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\SalesProfitReportExport;
 use App\Models\Sale;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ReportController extends Controller
 {
     public function index(Request $request)
     {
+        $data = $this->buildReportData($request);
+
+        if ($request->get('export') === 'pdf') {
+            $fileName = 'sales-profit-report-' . Carbon::parse($data['from'])->format('Y-m-d') . '-to-' . Carbon::parse($data['to'])->format('Y-m-d') . '.pdf';
+
+            return Pdf::loadView('reports.pdf', $data)
+                ->setPaper('a4', 'landscape')
+                ->download($fileName);
+        }
+
+        if ($request->get('export') === 'excel') {
+            $fileName = 'sales-profit-report-' . Carbon::parse($data['from'])->format('Y-m-d') . '-to-' . Carbon::parse($data['to'])->format('Y-m-d') . '.xlsx';
+
+            return Excel::download(new SalesProfitReportExport($data), $fileName);
+        }
+
+        return view('reports.index', $data);
+    }
+
+    private function buildReportData(Request $request): array
+    {
         $period = $request->get('period', 'daily');
 
-        [$from, $to] = $this->resolveDateRange($period, $request->from, $request->to);
+        [$from, $to] = $this->resolveDateRange(
+            $period,
+            $request->from,
+            $request->to
+        );
 
         $sales = Sale::with('items.product')
             ->whereBetween('created_at', [$from, $to])
@@ -34,10 +62,11 @@ class ReportController extends Controller
                     continue;
                 }
 
-                $cost = $item->product->cost_price * $item->quantity;
+                $cost = (float) $item->product->cost_price * (float) $item->quantity;
                 $totalCost += $cost;
 
                 $key = $item->product_id;
+
                 if (!isset($productPerformance[$key])) {
                     $productPerformance[$key] = [
                         'name' => $item->product->name,
@@ -59,7 +88,10 @@ class ReportController extends Controller
 
         $grossProfit = $totalSales - $totalCost;
 
-        $lossMakingProducts = array_filter($productPerformance, fn($p) => $p['profit'] < 0);
+        $lossMakingProducts = array_values(array_filter(
+            $productPerformance,
+            fn($product) => $product['profit'] < 0
+        ));
 
         $dailyBreakdown = Sale::selectRaw('DATE(created_at) as date, SUM(total) as total, COUNT(*) as transactions')
             ->whereBetween('created_at', [$from, $to])
@@ -68,7 +100,7 @@ class ReportController extends Controller
             ->orderBy('date')
             ->get();
 
-        return view('reports.index', compact(
+        return compact(
             'period',
             'from',
             'to',
@@ -82,20 +114,36 @@ class ReportController extends Controller
             'productPerformance',
             'lossMakingProducts',
             'dailyBreakdown'
-        ));
+        );
     }
 
     private function resolveDateRange(string $period, ?string $customFrom, ?string $customTo): array
     {
         return match ($period) {
-            'daily' => [Carbon::today()->startOfDay(), Carbon::today()->endOfDay()],
-            'weekly' => [Carbon::now()->startOfWeek(), Carbon::now()->endOfWeek()],
-            'monthly' => [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()],
+            'daily' => [
+                Carbon::today()->startOfDay(),
+                Carbon::today()->endOfDay(),
+            ],
+
+            'weekly' => [
+                Carbon::now()->startOfWeek(),
+                Carbon::now()->endOfWeek(),
+            ],
+
+            'monthly' => [
+                Carbon::now()->startOfMonth(),
+                Carbon::now()->endOfMonth(),
+            ],
+
             'custom' => [
                 $customFrom ? Carbon::parse($customFrom)->startOfDay() : Carbon::today()->startOfDay(),
                 $customTo ? Carbon::parse($customTo)->endOfDay() : Carbon::today()->endOfDay(),
             ],
-            default => [Carbon::today()->startOfDay(), Carbon::today()->endOfDay()],
+
+            default => [
+                Carbon::today()->startOfDay(),
+                Carbon::today()->endOfDay(),
+            ],
         };
     }
 }
