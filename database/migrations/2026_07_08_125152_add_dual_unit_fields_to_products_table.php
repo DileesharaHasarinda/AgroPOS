@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,20 +10,17 @@ return new class extends Migration
     {
         Schema::table('products', function (Blueprint $table) {
             if (!Schema::hasColumn('products', 'bag_weight')) {
-                $table->decimal('bag_weight', 12, 3)->nullable()->after('selling_price');
+                $table->decimal('bag_weight', 12, 3)->nullable();
             }
 
             if (!Schema::hasColumn('products', 'bag_price')) {
-                $table->decimal('bag_price', 12, 2)->nullable()->after('bag_weight');
+                $table->decimal('bag_price', 12, 2)->nullable();
             }
 
             if (!Schema::hasColumn('products', 'kg_price')) {
-                $table->decimal('kg_price', 12, 2)->nullable()->after('bag_price');
+                $table->decimal('kg_price', 12, 2)->nullable();
             }
         });
-
-        DB::statement('ALTER TABLE products MODIFY stock_quantity DECIMAL(12,3) NOT NULL DEFAULT 0');
-        DB::statement('ALTER TABLE products MODIFY reorder_level DECIMAL(12,3) NOT NULL DEFAULT 10');
     }
 
     public function down(): void
@@ -42,8 +38,5 @@ return new class extends Migration
                 $table->dropColumn('kg_price');
             }
         });
-
-        DB::statement('ALTER TABLE products MODIFY stock_quantity INT NOT NULL DEFAULT 0');
-        DB::statement('ALTER TABLE products MODIFY reorder_level INT NOT NULL DEFAULT 10');
     }
 };

@@ -2,30 +2,27 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        DB::statement('ALTER TABLE sale_items MODIFY quantity DECIMAL(12,3) NOT NULL');
-
         Schema::table('sale_items', function (Blueprint $table) {
             if (!Schema::hasColumn('sale_items', 'sale_unit')) {
-                $table->string('sale_unit')->default('base')->after('quantity');
+                $table->string('sale_unit')->default('base');
             }
 
             if (!Schema::hasColumn('sale_items', 'unit_label')) {
-                $table->string('unit_label')->nullable()->after('sale_unit');
+                $table->string('unit_label')->nullable();
             }
 
             if (!Schema::hasColumn('sale_items', 'stock_deducted')) {
-                $table->decimal('stock_deducted', 12, 3)->default(0)->after('unit_label');
+                $table->decimal('stock_deducted', 12, 3)->default(0);
             }
 
             if (!Schema::hasColumn('sale_items', 'cost_price')) {
-                $table->decimal('cost_price', 12, 2)->default(0)->after('unit_price');
+                $table->decimal('cost_price', 12, 2)->default(0);
             }
         });
     }
@@ -49,7 +46,5 @@ return new class extends Migration
                 $table->dropColumn('cost_price');
             }
         });
-
-        DB::statement('ALTER TABLE sale_items MODIFY quantity INT NOT NULL');
     }
 };
