@@ -61,6 +61,12 @@
             <span>🌾</span> Product Report
         </a>
 
+        <a href="{{ route('expenses.index') }}"
+            class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium
+          {{ request()->routeIs('expenses.*') ? 'bg-green-600 text-white' : 'text-gray-300 hover:bg-gray-800 hover:text-white' }}">
+            <span>💸</span> Expenses
+        </a>
+
         <div class="pt-4 pb-1 px-3 text-xs uppercase tracking-wider text-gray-500">People</div>
 
         <a href="{{ route('customers.index') }}"

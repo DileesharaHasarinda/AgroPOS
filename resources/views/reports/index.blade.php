@@ -3,14 +3,24 @@
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
                 <h2 class="text-2xl font-bold text-slate-800">
-                    Sales & Profit Reports
+                    Sales, Profit & Expense Reports
                 </h2>
                 <p class="mt-1 text-sm text-slate-500">
-                    Review sales performance, profit, costs, dues, and product-level performance.
+                    Review sales, product cost, gross profit, expenses, net profit, dues, and product performance.
                 </p>
             </div>
 
             <div class="flex flex-col gap-2 sm:flex-row">
+                @if(\Illuminate\Support\Facades\Route::has('expenses.create'))
+                <a href="{{ route('expenses.create') }}"
+                    class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    Add Expense
+                </a>
+                @endif
+
                 <a href="{{ route('reports.index', array_merge(request()->query(), ['export' => 'pdf'])) }}"
                     class="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2">
                     <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -32,24 +42,30 @@
 
     @php
     $profitMargin = $totalSales > 0 ? ($grossProfit / $totalSales) * 100 : 0;
+    $netProfitMargin = $totalSales > 0 ? ($netProfit / $totalSales) * 100 : 0;
     $averageTransaction = $totalTransactions > 0 ? ($totalSales / $totalTransactions) : 0;
 
-    $chartLabels = collect($dailyBreakdown)->map(function ($day) {
-    return \Carbon\Carbon::parse($day->date)->format('d M');
+    $chartLabels = collect($dailyProfitBreakdown)->map(function ($day) {
+    return \Carbon\Carbon::parse($day['date'])->format('d M');
     })->values();
 
-    $chartTotals = collect($dailyBreakdown)->map(function ($day) {
-    return (float) $day->total;
-    })->values();
+    $chartSales = collect($dailyProfitBreakdown)->map(fn ($day) => (float) $day['sales'])->values();
+    $chartExpenses = collect($dailyProfitBreakdown)->map(fn ($day) => (float) $day['expenses'])->values();
+    $chartNetProfit = collect($dailyProfitBreakdown)->map(fn ($day) => (float) $day['net_profit'])->values();
     @endphp
 
-    <div class="min-h-screen bg-slate-50 py-8">
-        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
+    <div
+        id="reports-app"
+        class="min-h-screen bg-slate-50 py-8"
+        data-chart-labels='@json($chartLabels)'
+        data-chart-sales='@json($chartSales)'
+        data-chart-expenses='@json($chartExpenses)'
+        data-chart-net-profit='@json($chartNetProfit)'>
+        <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
 
             {{-- Filter Panel --}}
             <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-
                     <div>
                         <h3 class="text-base font-bold text-slate-800">
                             Report Period
@@ -122,6 +138,25 @@
                 </div>
             </div>
 
+            {{-- Profit Formula --}}
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4">
+                <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                        <p class="text-sm font-bold text-emerald-800">
+                            Profit Calculation
+                        </p>
+                        <p class="mt-1 text-sm text-emerald-700">
+                            Gross Profit = Total Sales - Product Cost / COGS.
+                            Net Profit = Gross Profit - Expenses.
+                        </p>
+                    </div>
+
+                    <div class="rounded-xl bg-white px-4 py-2 text-sm font-bold text-emerald-700 ring-1 ring-emerald-200">
+                        Net Profit: Rs. {{ number_format($netProfit, 2) }}
+                    </div>
+                </div>
+            </div>
+
             {{-- Main Summary --}}
             <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -130,6 +165,9 @@
                             <p class="text-sm font-medium text-slate-500">Total Sales</p>
                             <p class="mt-2 text-2xl font-bold text-green-600">
                                 Rs. {{ number_format($totalSales, 2) }}
+                            </p>
+                            <p class="mt-1 text-xs text-slate-500">
+                                Completed sales revenue
                             </p>
                         </div>
 
@@ -164,18 +202,18 @@
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex items-center justify-between gap-4">
                         <div>
-                            <p class="text-sm font-medium text-slate-500">Transactions</p>
-                            <p class="mt-2 text-2xl font-bold text-slate-800">
-                                {{ $totalTransactions }}
+                            <p class="text-sm font-medium text-slate-500">Total Expenses</p>
+                            <p class="mt-2 text-2xl font-bold text-red-600">
+                                Rs. {{ number_format($totalExpenses, 2) }}
                             </p>
                             <p class="mt-1 text-xs text-slate-500">
-                                Avg: Rs. {{ number_format($averageTransaction, 2) }}
+                                Fuel, food, transport and other costs
                             </p>
                         </div>
 
-                        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100">
-                            <svg class="h-6 w-6 text-slate-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2.25 4.5H6.75A2.25 2.25 0 014.5 18.25V5.75A2.25 2.25 0 016.75 3.5h7.5L19.5 8.75v9.5a2.25 2.25 0 01-2.25 2.25z" />
+                        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50">
+                            <svg class="h-6 w-6 text-red-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                         </div>
                     </div>
@@ -184,18 +222,18 @@
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex items-center justify-between gap-4">
                         <div>
-                            <p class="text-sm font-medium text-slate-500">Outstanding Dues</p>
-                            <p class="mt-2 text-2xl font-bold text-red-600">
-                                Rs. {{ number_format($totalDue, 2) }}
+                            <p class="text-sm font-medium text-slate-500">Net Profit / Loss</p>
+                            <p class="mt-2 text-2xl font-bold {{ $netProfit >= 0 ? 'text-green-600' : 'text-red-600' }}">
+                                Rs. {{ number_format($netProfit, 2) }}
                             </p>
                             <p class="mt-1 text-xs text-slate-500">
-                                Included in total sales
+                                Margin: {{ number_format($netProfitMargin, 2) }}%
                             </p>
                         </div>
 
-                        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50">
-                            <svg class="h-6 w-6 text-red-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM10.29 3.86L1.82 18a1.5 1.5 0 001.29 2.25h17.78A1.5 1.5 0 0022.18 18L13.71 3.86a1.5 1.5 0 00-2.42 0z" />
+                        <div class="flex h-12 w-12 items-center justify-center rounded-2xl {{ $netProfit >= 0 ? 'bg-green-50' : 'bg-red-50' }}">
+                            <svg class="h-6 w-6 {{ $netProfit >= 0 ? 'text-green-600' : 'text-red-600' }}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h3.75C8.496 12 9 12.504 9 13.125v6.75C9 20.496 8.496 21 7.875 21h-3.75A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-3.75a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125C16.5 3.504 17.004 3 17.625 3h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
                             </svg>
                         </div>
                     </div>
@@ -203,7 +241,7 @@
             </div>
 
             {{-- Secondary Summary --}}
-            <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <p class="text-sm font-medium text-slate-500">Total Cost / COGS</p>
                     <p class="mt-2 text-2xl font-bold text-slate-800">
@@ -211,6 +249,16 @@
                     </p>
                     <p class="mt-1 text-xs text-slate-500">
                         Product cost amount for the selected period.
+                    </p>
+                </div>
+
+                <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-slate-500">Transactions</p>
+                    <p class="mt-2 text-2xl font-bold text-slate-800">
+                        {{ $totalTransactions }}
+                    </p>
+                    <p class="mt-1 text-xs text-slate-500">
+                        Avg: Rs. {{ number_format($averageTransaction, 2) }}
                     </p>
                 </div>
 
@@ -223,20 +271,97 @@
                         Total discount amount applied to sales.
                     </p>
                 </div>
+
+                <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <p class="text-sm font-medium text-slate-500">Outstanding Dues</p>
+                    <p class="mt-2 text-2xl font-bold text-red-600">
+                        Rs. {{ number_format($totalDue, 2) }}
+                    </p>
+                    <p class="mt-1 text-xs text-slate-500">
+                        Included in total sales.
+                    </p>
+                </div>
             </div>
 
-            {{-- Sales Trend --}}
+            {{-- Sales / Expense / Net Profit Trend --}}
             <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div class="mb-5 flex flex-col gap-1">
                     <h3 class="text-base font-bold text-slate-800">
-                        Sales Trend
+                        Sales, Expenses & Net Profit Trend
                     </h3>
                     <p class="text-sm text-slate-500">
-                        Daily sales movement for the selected report period.
+                        Daily movement of sales, expenses, and final net profit/loss for the selected period.
                     </p>
                 </div>
 
                 <canvas id="salesChart" height="90"></canvas>
+            </div>
+
+            {{-- Expense Breakdown --}}
+            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div class="border-b border-slate-200 px-6 py-5">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-800">
+                                Expense Breakdown
+                            </h3>
+                            <p class="mt-1 text-sm text-slate-500">
+                                Expenses grouped by category for the selected report period.
+                            </p>
+                        </div>
+
+                        <span class="inline-flex w-fit rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-700 ring-1 ring-red-200">
+                            Rs. {{ number_format($totalExpenses, 2) }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200">
+                        <thead class="bg-slate-100">
+                            <tr>
+                                <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Expense Category
+                                </th>
+                                <th class="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Records
+                                </th>
+                                <th class="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Total Amount
+                                </th>
+                            </tr>
+                        </thead>
+
+                        <tbody class="divide-y divide-slate-200 bg-white">
+                            @forelse($expenseBreakdown as $expense)
+                            <tr class="transition hover:bg-slate-50">
+                                <td class="px-6 py-4 text-sm font-semibold text-slate-800">
+                                    {{ $expenseCategories[$expense->category] ?? ucfirst(str_replace('_', ' ', $expense->category)) }}
+                                </td>
+
+                                <td class="px-6 py-4 text-right text-sm font-medium text-slate-700">
+                                    {{ $expense->count }}
+                                </td>
+
+                                <td class="px-6 py-4 text-right text-sm font-bold text-red-600">
+                                    Rs. {{ number_format($expense->total, 2) }}
+                                </td>
+                            </tr>
+                            @empty
+                            <tr>
+                                <td colspan="3" class="px-6 py-12 text-center">
+                                    <p class="text-sm font-semibold text-slate-800">
+                                        No expenses found
+                                    </p>
+                                    <p class="mt-1 text-sm text-slate-500">
+                                        No expenses were recorded for this selected period.
+                                    </p>
+                                </td>
+                            </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -352,7 +477,7 @@
 
                             <tbody class="divide-y divide-slate-200 bg-white">
                                 @foreach($lossMakingProducts as $product)
-                                <tr class="hover:bg-red-50 transition">
+                                <tr class="transition hover:bg-red-50">
                                     <td class="px-6 py-4 text-sm font-semibold text-slate-800">
                                         {{ $product['name'] }}
                                     </td>
@@ -388,14 +513,14 @@
                 </div>
             </div>
 
-            {{-- Daily Breakdown --}}
+            {{-- Daily Profit Breakdown --}}
             <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div class="border-b border-slate-200 px-6 py-5">
                     <h3 class="text-base font-bold text-slate-800">
-                        Daily Breakdown
+                        Daily Profit Breakdown
                     </h3>
                     <p class="mt-1 text-sm text-slate-500">
-                        Daily transaction count and total sales value.
+                        Daily sales, product cost, gross profit, expenses, and final net profit/loss.
                     </p>
                 </div>
 
@@ -410,31 +535,59 @@
                                     Transactions
                                 </th>
                                 <th class="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
-                                    Total Sales
+                                    Sales
+                                </th>
+                                <th class="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    COGS
+                                </th>
+                                <th class="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Gross Profit
+                                </th>
+                                <th class="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Expenses
+                                </th>
+                                <th class="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    Net Profit / Loss
                                 </th>
                             </tr>
                         </thead>
 
                         <tbody class="divide-y divide-slate-200 bg-white">
-                            @forelse($dailyBreakdown as $day)
+                            @forelse($dailyProfitBreakdown as $day)
                             <tr class="transition hover:bg-slate-50">
                                 <td class="px-6 py-4 text-sm font-semibold text-slate-800">
-                                    {{ \Carbon\Carbon::parse($day->date)->format('d M Y (D)') }}
+                                    {{ \Carbon\Carbon::parse($day['date'])->format('d M Y (D)') }}
                                 </td>
 
                                 <td class="px-6 py-4 text-right text-sm font-medium text-slate-700">
-                                    {{ $day->transactions }}
+                                    {{ $day['transactions'] }}
                                 </td>
 
                                 <td class="px-6 py-4 text-right text-sm font-bold text-green-600">
-                                    Rs. {{ number_format($day->total, 2) }}
+                                    Rs. {{ number_format($day['sales'], 2) }}
+                                </td>
+
+                                <td class="px-6 py-4 text-right text-sm font-medium text-slate-700">
+                                    Rs. {{ number_format($day['cost'], 2) }}
+                                </td>
+
+                                <td class="px-6 py-4 text-right text-sm font-bold {{ $day['gross_profit'] >= 0 ? 'text-green-600' : 'text-red-600' }}">
+                                    Rs. {{ number_format($day['gross_profit'], 2) }}
+                                </td>
+
+                                <td class="px-6 py-4 text-right text-sm font-bold text-red-600">
+                                    Rs. {{ number_format($day['expenses'], 2) }}
+                                </td>
+
+                                <td class="px-6 py-4 text-right text-sm font-bold {{ $day['net_profit'] >= 0 ? 'text-green-600' : 'text-red-600' }}">
+                                    Rs. {{ number_format($day['net_profit'], 2) }}
                                 </td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="3" class="px-6 py-12 text-center">
+                                <td colspan="7" class="px-6 py-12 text-center">
                                     <p class="text-sm font-semibold text-slate-800">No daily data found</p>
-                                    <p class="mt-1 text-sm text-slate-500">There are no transactions in this selected period.</p>
+                                    <p class="mt-1 text-sm text-slate-500">There are no transactions or expenses in this selected period.</p>
                                 </td>
                             </tr>
                             @endforelse
@@ -448,8 +601,12 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
     <script>
-        const dailyLabels = @json($chartLabels);
-        const dailyTotals = @json($chartTotals);
+        const reportsApp = document.getElementById('reports-app');
+
+        const chartLabels = JSON.parse(reportsApp.dataset.chartLabels || '[]');
+        const chartSales = JSON.parse(reportsApp.dataset.chartSales || '[]');
+        const chartExpenses = JSON.parse(reportsApp.dataset.chartExpenses || '[]');
+        const chartNetProfit = JSON.parse(reportsApp.dataset.chartNetProfit || '[]');
 
         const salesChartCanvas = document.getElementById('salesChart');
 
@@ -457,30 +614,60 @@
             new Chart(salesChartCanvas, {
                 type: 'line',
                 data: {
-                    labels: dailyLabels,
+                    labels: chartLabels,
                     datasets: [{
-                        label: 'Sales (Rs.)',
-                        data: dailyTotals,
-                        borderColor: 'rgb(22, 163, 74)',
-                        backgroundColor: 'rgba(22, 163, 74, 0.10)',
-                        pointBackgroundColor: 'rgb(22, 163, 74)',
-                        pointBorderColor: 'rgb(22, 163, 74)',
-                        pointRadius: 4,
-                        tension: 0.35,
-                        fill: true,
-                    }]
+                            label: 'Sales',
+                            data: chartSales,
+                            borderColor: 'rgb(22, 163, 74)',
+                            backgroundColor: 'rgba(22, 163, 74, 0.10)',
+                            pointBackgroundColor: 'rgb(22, 163, 74)',
+                            pointBorderColor: 'rgb(22, 163, 74)',
+                            pointRadius: 4,
+                            tension: 0.35,
+                            fill: true,
+                        },
+                        {
+                            label: 'Expenses',
+                            data: chartExpenses,
+                            borderColor: 'rgb(220, 38, 38)',
+                            backgroundColor: 'rgba(220, 38, 38, 0.08)',
+                            pointBackgroundColor: 'rgb(220, 38, 38)',
+                            pointBorderColor: 'rgb(220, 38, 38)',
+                            pointRadius: 4,
+                            tension: 0.35,
+                            fill: false,
+                        },
+                        {
+                            label: 'Net Profit',
+                            data: chartNetProfit,
+                            borderColor: 'rgb(37, 99, 235)',
+                            backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                            pointBackgroundColor: 'rgb(37, 99, 235)',
+                            pointBorderColor: 'rgb(37, 99, 235)',
+                            pointRadius: 4,
+                            tension: 0.35,
+                            fill: false,
+                        }
+                    ]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: true,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
                     plugins: {
                         legend: {
-                            display: false
+                            display: true,
+                            labels: {
+                                usePointStyle: true,
+                            }
                         },
                         tooltip: {
                             callbacks: {
                                 label: function(context) {
-                                    return 'Sales: Rs. ' + Number(context.raw).toLocaleString(undefined, {
+                                    return context.dataset.label + ': Rs. ' + Number(context.raw).toLocaleString(undefined, {
                                         minimumFractionDigits: 2,
                                         maximumFractionDigits: 2
                                     });

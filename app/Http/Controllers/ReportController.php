@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\SalesProfitReportExport;
+use App\Models\Expense;
 use App\Models\Sale;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -56,7 +57,26 @@ class ReportController extends Controller
         $totalCost = 0;
         $productPerformance = [];
 
+        $dailyProfitRows = [];
+
         foreach ($sales as $sale) {
+            $saleDate = $sale->created_at->toDateString();
+
+            if (!isset($dailyProfitRows[$saleDate])) {
+                $dailyProfitRows[$saleDate] = [
+                    'date' => $saleDate,
+                    'transactions' => 0,
+                    'sales' => 0,
+                    'cost' => 0,
+                    'gross_profit' => 0,
+                    'expenses' => 0,
+                    'net_profit' => 0,
+                ];
+            }
+
+            $dailyProfitRows[$saleDate]['transactions'] += 1;
+            $dailyProfitRows[$saleDate]['sales'] += (float) $sale->total;
+
             foreach ($sale->items as $item) {
                 if (!$item->product) {
                     continue;
@@ -64,6 +84,8 @@ class ReportController extends Controller
 
                 $cost = (float) $item->product->cost_price * (float) $item->quantity;
                 $totalCost += $cost;
+
+                $dailyProfitRows[$saleDate]['cost'] += $cost;
 
                 $key = $item->product_id;
 
@@ -78,15 +100,66 @@ class ReportController extends Controller
                 }
 
                 $productPerformance[$key]['quantity'] += $item->quantity;
-                $productPerformance[$key]['revenue'] += $item->subtotal;
+                $productPerformance[$key]['revenue'] += (float) $item->subtotal;
                 $productPerformance[$key]['cost'] += $cost;
-                $productPerformance[$key]['profit'] += ($item->subtotal - $cost);
+                $productPerformance[$key]['profit'] += ((float) $item->subtotal - $cost);
             }
         }
 
         usort($productPerformance, fn($a, $b) => $b['profit'] <=> $a['profit']);
 
         $grossProfit = $totalSales - $totalCost;
+
+        $expenseFrom = Carbon::parse($from)->toDateString();
+        $expenseTo = Carbon::parse($to)->toDateString();
+
+        $totalExpenses = Expense::whereBetween('expense_date', [$expenseFrom, $expenseTo])
+            ->sum('amount');
+
+        $netProfit = $grossProfit - $totalExpenses;
+
+        $expenseBreakdown = Expense::selectRaw('category, SUM(amount) as total, COUNT(*) as count')
+            ->whereBetween('expense_date', [$expenseFrom, $expenseTo])
+            ->groupBy('category')
+            ->orderByDesc('total')
+            ->get();
+
+        $expenseCategories = Expense::categories();
+
+        $dailyExpenses = Expense::selectRaw('expense_date as date, SUM(amount) as total')
+            ->whereBetween('expense_date', [$expenseFrom, $expenseTo])
+            ->groupBy('expense_date')
+            ->orderBy('expense_date')
+            ->get();
+
+        foreach ($dailyExpenses as $expenseDay) {
+            $date = Carbon::parse($expenseDay->date)->toDateString();
+
+            if (!isset($dailyProfitRows[$date])) {
+                $dailyProfitRows[$date] = [
+                    'date' => $date,
+                    'transactions' => 0,
+                    'sales' => 0,
+                    'cost' => 0,
+                    'gross_profit' => 0,
+                    'expenses' => 0,
+                    'net_profit' => 0,
+                ];
+            }
+
+            $dailyProfitRows[$date]['expenses'] += (float) $expenseDay->total;
+        }
+
+        ksort($dailyProfitRows);
+
+        $dailyProfitBreakdown = collect($dailyProfitRows)
+            ->map(function ($row) {
+                $row['gross_profit'] = $row['sales'] - $row['cost'];
+                $row['net_profit'] = $row['gross_profit'] - $row['expenses'];
+
+                return $row;
+            })
+            ->values();
 
         $lossMakingProducts = array_values(array_filter(
             $productPerformance,
@@ -111,9 +184,14 @@ class ReportController extends Controller
             'totalTransactions',
             'totalCost',
             'grossProfit',
+            'totalExpenses',
+            'netProfit',
+            'expenseBreakdown',
+            'expenseCategories',
             'productPerformance',
             'lossMakingProducts',
-            'dailyBreakdown'
+            'dailyBreakdown',
+            'dailyProfitBreakdown'
         );
     }
 
