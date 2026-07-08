@@ -56,7 +56,6 @@ class ReportController extends Controller
 
         $totalCost = 0;
         $productPerformance = [];
-
         $dailyProfitRows = [];
 
         foreach ($sales as $sale) {
@@ -82,7 +81,7 @@ class ReportController extends Controller
                     continue;
                 }
 
-                $cost = (float) $item->product->cost_price * (float) $item->quantity;
+                $cost = $this->calculateItemCost($item);
                 $totalCost += $cost;
 
                 $dailyProfitRows[$saleDate]['cost'] += $cost;
@@ -93,13 +92,15 @@ class ReportController extends Controller
                     $productPerformance[$key] = [
                         'name' => $item->product->name,
                         'quantity' => 0,
+                        'stock_deducted' => 0,
                         'revenue' => 0,
                         'cost' => 0,
                         'profit' => 0,
                     ];
                 }
 
-                $productPerformance[$key]['quantity'] += $item->quantity;
+                $productPerformance[$key]['quantity'] += (float) $item->quantity;
+                $productPerformance[$key]['stock_deducted'] += (float) ($item->stock_deducted ?: $item->quantity);
                 $productPerformance[$key]['revenue'] += (float) $item->subtotal;
                 $productPerformance[$key]['cost'] += $cost;
                 $productPerformance[$key]['profit'] += ((float) $item->subtotal - $cost);
@@ -193,6 +194,24 @@ class ReportController extends Controller
             'dailyBreakdown',
             'dailyProfitBreakdown'
         );
+    }
+
+    private function calculateItemCost($item): float
+    {
+        $quantity = (float) $item->quantity;
+        $savedCostPrice = (float) ($item->cost_price ?? 0);
+
+        if ($savedCostPrice > 0) {
+            return $savedCostPrice * $quantity;
+        }
+
+        if (!$item->product) {
+            return 0;
+        }
+
+        $stockDeducted = (float) ($item->stock_deducted ?: $item->quantity);
+
+        return (float) $item->product->cost_price * $stockDeducted;
     }
 
     private function resolveDateRange(string $period, ?string $customFrom, ?string $customTo): array
