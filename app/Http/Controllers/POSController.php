@@ -182,9 +182,15 @@ class POSController extends Controller
 
     private function generateInvoiceNo(): string
     {
-        $lastSale = Sale::latest('id')->first();
-        $nextNumber = $lastSale ? $lastSale->id + 1 : 1;
+        $deviceId = env('DEVICE_ID', 'LOCAL-PC-01');
 
-        return 'INV-' . now()->format('Ymd') . '-' . str_pad($nextNumber, 5, '0', STR_PAD_LEFT);
+        $lastSale = Sale::whereDate('created_at', today())
+            ->where('invoice_no', 'like', $deviceId . '-' . now()->format('Ymd') . '-%')
+            ->latest('id')
+            ->first();
+
+        $nextNumber = $lastSale ? ((int) substr($lastSale->invoice_no, -5)) + 1 : 1;
+
+        return $deviceId . '-' . now()->format('Ymd') . '-' . str_pad($nextNumber, 5, '0', STR_PAD_LEFT);
     }
 }

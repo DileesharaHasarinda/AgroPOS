@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Concerns\Syncable;
 
 class Customer extends Model
 {
     use HasFactory;
+    use Syncable;
 
     protected $fillable = ['name', 'phone', 'email', 'address', 'due_balance'];
 

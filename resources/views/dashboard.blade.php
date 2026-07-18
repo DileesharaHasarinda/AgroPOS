@@ -6,17 +6,32 @@
                     AgroPOS Dashboard
                 </h2>
                 <p class="mt-1 text-sm text-slate-500">
-                    Today’s sales overview, stock alerts, dues, and recent transactions.
+                    Today’s sales overview, stock alerts, dues, recent transactions, and offline sync status.
                 </p>
             </div>
 
-            <a href="{{ route('pos.index') }}"
-                class="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
-                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                New Sale
-            </a>
+            <div class="flex flex-col gap-2 sm:flex-row">
+                @if(\Illuminate\Support\Facades\Route::has('sync.now'))
+                <form method="POST" action="{{ route('sync.now') }}">
+                    @csrf
+                    <button type="submit"
+                        class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-blue-300 bg-blue-50 px-5 py-2.5 text-sm font-semibold text-blue-700 shadow-sm transition hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 sm:w-auto">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.181a8.25 8.25 0 0013.803-3.7M7.977 14.652H2.985m18.03-9.296v4.992m0 0h-4.992m4.992 0l-3.181-3.181a8.25 8.25 0 00-13.803 3.7" />
+                        </svg>
+                        Sync Now
+                    </button>
+                </form>
+                @endif
+
+                <a href="{{ route('pos.index') }}"
+                    class="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
+                    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    New Sale
+                </a>
+            </div>
         </div>
     </x-slot>
 
@@ -24,10 +39,29 @@
     $lowStockCount = $lowStockProducts->count();
     $recentSalesCount = $recentSales->count();
     $averageSale = $todayTransactions > 0 ? $todaySales / $todayTransactions : 0;
+
+    $deviceId = env('DEVICE_ID', 'LOCAL-PC-01');
+    $pendingSyncCount = $pendingSyncCount ?? 0;
+    $lastSyncLog = $lastSyncLog ?? null;
+    $lastSyncStatus = $lastSyncLog->status ?? null;
+    $lastSyncTime = $lastSyncLog->finished_at ?? $lastSyncLog->created_at ?? null;
     @endphp
 
     <div class="min-h-screen bg-slate-50 py-8">
         <div class="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+
+            {{-- Flash Messages --}}
+            @if(session('success'))
+            <div class="rounded-2xl border border-green-200 bg-green-50 px-5 py-4 text-sm font-semibold text-green-700 shadow-sm">
+                {{ session('success') }}
+            </div>
+            @endif
+
+            @if(session('error'))
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700 shadow-sm">
+                {{ session('error') }}
+            </div>
+            @endif
 
             {{-- Welcome / Quick Summary --}}
             <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -43,7 +77,7 @@
                         </h3>
 
                         <p class="mt-1 text-sm text-slate-500">
-                            Track daily sales, monitor low stock products, and continue POS operations quickly.
+                            Track daily sales, monitor low stock products, continue POS operations, and sync offline data.
                         </p>
                     </div>
 
@@ -70,6 +104,108 @@
                             Products
                         </a>
                     </div>
+                </div>
+            </div>
+
+            {{-- Offline Sync Status --}}
+            <div class="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm">
+                <div class="border-b border-blue-100 bg-blue-50 px-6 py-5">
+                    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                        <div>
+                            <div class="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-bold text-blue-700 ring-1 ring-blue-200">
+                                <span class="h-2 w-2 rounded-full bg-blue-500"></span>
+                                Offline Sync Ready
+                            </div>
+
+                            <h3 class="mt-3 text-lg font-bold text-slate-800">
+                                Desktop Offline Sync
+                            </h3>
+
+                            <p class="mt-1 text-sm text-slate-600">
+                                Sales, customers, products, expenses, and payments can be saved locally and synced to the cloud when internet is available.
+                            </p>
+                        </div>
+
+                        <div class="flex flex-col gap-2 sm:flex-row">
+                            @if(\Illuminate\Support\Facades\Route::has('sync.now'))
+                            <form method="POST" action="{{ route('sync.now') }}">
+                                @csrf
+                                <button type="submit"
+                                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto">
+                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.181a8.25 8.25 0 0013.803-3.7M7.977 14.652H2.985m18.03-9.296v4.992m0 0h-4.992m4.992 0l-3.181-3.181a8.25 8.25 0 00-13.803 3.7" />
+                                    </svg>
+                                    Sync Now
+                                </button>
+                            </form>
+                            @else
+                            <div class="rounded-xl border border-orange-200 bg-orange-50 px-4 py-2 text-xs font-semibold text-orange-700">
+                                Add sync.now route to enable button
+                            </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4 p-6 md:grid-cols-2 xl:grid-cols-4">
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                        <p class="text-sm font-medium text-slate-500">Device ID</p>
+                        <p class="mt-2 break-all text-lg font-bold text-slate-800">
+                            {{ $deviceId }}
+                        </p>
+                        <p class="mt-1 text-xs text-slate-500">
+                            Unique ID for this shop computer
+                        </p>
+                    </div>
+
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                        <p class="text-sm font-medium text-slate-500">Pending Sync Records</p>
+                        <p class="mt-2 text-2xl font-bold {{ $pendingSyncCount > 0 ? 'text-orange-600' : 'text-green-600' }}">
+                            {{ $pendingSyncCount }}
+                        </p>
+                        <p class="mt-1 text-xs text-slate-500">
+                            Records waiting to upload
+                        </p>
+                    </div>
+
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                        <p class="text-sm font-medium text-slate-500">Last Sync Status</p>
+                        @if($lastSyncStatus)
+                        <p class="mt-2 text-lg font-bold {{ $lastSyncStatus === 'success' ? 'text-green-600' : ($lastSyncStatus === 'failed' ? 'text-red-600' : 'text-orange-600') }}">
+                            {{ ucfirst($lastSyncStatus) }}
+                        </p>
+                        @else
+                        <p class="mt-2 text-lg font-bold text-slate-500">
+                            Not synced yet
+                        </p>
+                        @endif
+                        <p class="mt-1 text-xs text-slate-500">
+                            Latest sync result
+                        </p>
+                    </div>
+
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                        <p class="text-sm font-medium text-slate-500">Last Synced At</p>
+                        <p class="mt-2 text-lg font-bold text-slate-800">
+                            @if($lastSyncTime)
+                            {{ \Carbon\Carbon::parse($lastSyncTime)->format('d M Y, h:i A') }}
+                            @else
+                            -
+                            @endif
+                        </p>
+                        <p class="mt-1 text-xs text-slate-500">
+                            Manual or auto sync time
+                        </p>
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-200 bg-slate-50 px-6 py-4">
+                    <p class="text-sm text-slate-600">
+                        Manual command:
+                        <code class="rounded bg-white px-2 py-1 text-xs font-semibold text-slate-800 ring-1 ring-slate-200">
+                            php artisan sync:offline
+                        </code>
+                    </p>
                 </div>
             </div>
 
@@ -188,13 +324,13 @@
                                     {{ $product->name }}
                                 </p>
                                 <p class="mt-1 text-xs text-slate-500">
-                                    Reorder level: {{ $product->reorder_level }} {{ $product->unit }}
+                                    Reorder level: {{ $product->reorder_level }} {{ strtoupper($product->unit) }}
                                 </p>
                             </div>
 
                             <div class="text-right">
                                 <span class="inline-flex rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-700 ring-1 ring-orange-200">
-                                    {{ $product->stock_quantity }} {{ $product->unit }} left
+                                    {{ $product->stock_quantity }} {{ strtoupper($product->unit) }} left
                                 </span>
                             </div>
                         </div>
@@ -323,7 +459,7 @@
                     </p>
                 </div>
 
-                <div class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-5">
                     <a href="{{ route('pos.index') }}"
                         class="rounded-2xl border border-green-200 bg-green-50 p-5 transition hover:bg-green-100">
                         <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-green-600 text-white">
@@ -367,6 +503,32 @@
                         <h4 class="mt-4 text-sm font-bold text-slate-800">View Reports</h4>
                         <p class="mt-1 text-sm text-slate-600">Check sales and profit.</p>
                     </a>
+
+                    @if(\Illuminate\Support\Facades\Route::has('sync.now'))
+                    <form method="POST" action="{{ route('sync.now') }}"
+                        class="rounded-2xl border border-blue-200 bg-blue-50 p-5 transition hover:bg-blue-100">
+                        @csrf
+                        <button type="submit" class="block w-full text-left">
+                            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white">
+                                <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.181a8.25 8.25 0 0013.803-3.7M7.977 14.652H2.985m18.03-9.296v4.992m0 0h-4.992m4.992 0l-3.181-3.181a8.25 8.25 0 00-13.803 3.7" />
+                                </svg>
+                            </div>
+                            <h4 class="mt-4 text-sm font-bold text-slate-800">Sync Now</h4>
+                            <p class="mt-1 text-sm text-slate-600">Upload offline records to cloud.</p>
+                        </button>
+                    </form>
+                    @else
+                    <div class="rounded-2xl border border-blue-200 bg-blue-50 p-5">
+                        <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white">
+                            <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.181a8.25 8.25 0 0013.803-3.7M7.977 14.652H2.985m18.03-9.296v4.992m0 0h-4.992m4.992 0l-3.181-3.181a8.25 8.25 0 00-13.803 3.7" />
+                            </svg>
+                        </div>
+                        <h4 class="mt-4 text-sm font-bold text-slate-800">Sync Setup</h4>
+                        <p class="mt-1 text-sm text-slate-600">Add sync.now route to enable button.</p>
+                    </div>
+                    @endif
                 </div>
             </div>
 
