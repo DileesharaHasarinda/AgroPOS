@@ -3,7 +3,7 @@
     {{-- Logo --}}
     <div class="flex items-center gap-2 px-6 py-5 border-b border-gray-800">
         <span class="text-2xl">🌱</span>
-        <span class="text-lg font-bold text-white leading-tight">SDM Agro Center</span>
+        <span class="text-lg font-bold text-white leading-tight">AGRO POS</span>
     </div>
 
     {{-- Nav links --}}
