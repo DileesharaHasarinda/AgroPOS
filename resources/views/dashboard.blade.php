@@ -188,8 +188,7 @@
                         <p class="text-sm font-medium text-slate-500">Last Synced At</p>
                         <p class="mt-2 text-lg font-bold text-slate-800">
                             @if($lastSyncTime)
-                            {{ \Carbon\Carbon::parse($lastSyncTime)->format('d M Y, h:i A') }}
-                            @else
+                            {{ \Carbon\Carbon::parse($lastSyncTime)->timezone(config('app.timezone'))->format('d M Y, h:i A') }} @else
                             -
                             @endif
                         </p>
