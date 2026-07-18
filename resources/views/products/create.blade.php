@@ -6,7 +6,7 @@
                     Add Product
                 </h2>
                 <p class="mt-1 text-sm text-slate-500">
-                    Add fertilizer products with bag selling and per KG/base-unit selling.
+                    Add products that can be sold only by bag, only by KG/base unit, or both.
                 </p>
             </div>
 
@@ -31,9 +31,16 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM10.29 3.86L1.82 18a1.5 1.5 0 001.29 2.25h17.78A1.5 1.5 0 0022.18 18L13.71 3.86a1.5 1.5 0 00-2.42 0z" />
                         </svg>
                     </div>
+
                     <div>
                         <p class="text-sm font-semibold">Please check the form again</p>
-                        <p class="mt-0.5 text-sm">Some required details are missing or incorrect.</p>
+                        <p class="mt-0.5 text-sm">Enter at least one selling method: KG/base-unit price or bag details.</p>
+
+                        <ul class="mt-3 list-inside list-disc text-sm">
+                            @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
                     </div>
                 </div>
             </div>
@@ -42,23 +49,53 @@
             <form method="POST"
                 action="{{ route('products.store') }}"
                 x-data="{
-                      kgPrice: {{ (float) old('kg_price', old('selling_price', 0)) }},
-                      bagWeight: {{ (float) old('bag_weight', 0) }},
-                      bagPrice: {{ (float) old('bag_price', 0) }},
-                      stockQuantity: {{ (float) old('stock_quantity', 0) }},
-                      money(value) {
-                          return 'Rs. ' + Number(value || 0).toLocaleString(undefined, {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2
-                          });
-                      },
-                      bagStock() {
-                          return this.bagWeight > 0 ? this.stockQuantity / this.bagWeight : 0;
-                      }
-                  }">
+                    kgPrice: {{ (float) old('kg_price', 0) }},
+                    bagWeight: {{ (float) old('bag_weight', 0) }},
+                    bagPrice: {{ (float) old('bag_price', 0) }},
+                    stockQuantity: {{ (float) old('stock_quantity', 0) }},
+
+                    money(value) {
+                        return 'Rs. ' + Number(value || 0).toLocaleString(undefined, {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2
+                        });
+                    },
+
+                    bagStock() {
+                        return this.bagWeight > 0 ? this.stockQuantity / this.bagWeight : 0;
+                    },
+
+                    hasKgSelling() {
+                        return Number(this.kgPrice || 0) > 0;
+                    },
+
+                    hasBagSelling() {
+                        return Number(this.bagWeight || 0) > 0 && Number(this.bagPrice || 0) > 0;
+                    },
+
+                    sellingMode() {
+                        if (this.hasKgSelling() && this.hasBagSelling()) {
+                            return 'KG/Base Unit + Bag Selling';
+                        }
+
+                        if (this.hasBagSelling()) {
+                            return 'Bag Only Selling';
+                        }
+
+                        if (this.hasKgSelling()) {
+                            return 'KG/Base Unit Only Selling';
+                        }
+
+                        return 'Please enter KG price or Bag details';
+                    },
+
+                    bagUnitPrice() {
+                        return Number(this.bagWeight || 0) > 0 ? Number(this.bagPrice || 0) / Number(this.bagWeight || 1) : 0;
+                    }
+                }">
                 @csrf
 
-                <input type="hidden" name="selling_price" :value="kgPrice">
+                <input type="hidden" name="selling_price" :value="kgPrice || 0">
 
                 <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
@@ -156,8 +193,25 @@
                                         02
                                     </div>
                                     <div>
-                                        <h5 class="text-base font-bold text-slate-800">Dual-Unit Selling Setup</h5>
-                                        <p class="mt-1 text-sm text-slate-600">Sell the same product as full bags or per KG/base unit.</p>
+                                        <h5 class="text-base font-bold text-slate-800">Flexible Selling Setup</h5>
+                                        <p class="mt-1 text-sm text-slate-600">
+                                            Product can be sold only by bag, only by KG/base unit, or both.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                        <p class="text-sm font-bold text-slate-800">Current Selling Mode</p>
+                                        <p class="mt-1 text-sm text-slate-500">
+                                            Enter prices below and the system will automatically identify the selling method.
+                                        </p>
+                                    </div>
+
+                                    <div class="rounded-xl bg-white px-4 py-2 text-sm font-bold text-blue-700 ring-1 ring-blue-200">
+                                        <span x-text="sellingMode()"></span>
                                     </div>
                                 </div>
                             </div>
@@ -193,11 +247,13 @@
 
                                 <div>
                                     <label for="kg_price" class="mb-1.5 block text-sm font-semibold text-slate-700">
-                                        Selling Price Per KG/Base Unit <span class="text-red-500">*</span>
+                                        Selling Price Per KG/Base Unit
                                     </label>
-                                    <input id="kg_price" type="number" name="kg_price" x-model.number="kgPrice" min="0" step="0.01" placeholder="Example: 150"
+                                    <input id="kg_price" type="number" name="kg_price" x-model.number="kgPrice" min="0" step="0.01" placeholder="Optional. Example: 150"
                                         class="w-full rounded-xl border px-4 py-3 text-sm text-slate-700 shadow-sm focus:border-green-500 focus:ring-green-500 @error('kg_price') border-red-400 @else border-slate-300 @enderror">
-                                    <p class="mt-1 text-xs text-slate-500">Customer price for 1 KG/base unit.</p>
+                                    <p class="mt-1 text-xs text-slate-500">
+                                        Optional. Keep empty or 0 if this product should be sold only by bags.
+                                    </p>
                                     @error('kg_price')
                                     <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                                     @enderror
@@ -211,12 +267,18 @@
                                             Bag Selling Details
                                         </h4>
                                         <p class="mt-1 text-sm text-slate-600">
-                                            Example: 1 bag = 50 KG, Bag Price = Rs. 5000, KG Price = Rs. 150.
+                                            Optional. Fill both bag weight and bag price only if this product can be sold as bags.
                                         </p>
                                     </div>
 
-                                    <div class="rounded-xl bg-white px-4 py-2 text-sm font-bold text-green-700 ring-1 ring-green-200">
-                                        Per KG: <span x-text="money(kgPrice)"></span>
+                                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                        <div class="rounded-xl bg-white px-4 py-2 text-sm font-bold text-green-700 ring-1 ring-green-200">
+                                            KG Price: <span x-text="money(kgPrice)"></span>
+                                        </div>
+
+                                        <div class="rounded-xl bg-white px-4 py-2 text-sm font-bold text-green-700 ring-1 ring-green-200">
+                                            Bag Price: <span x-text="money(bagPrice)"></span>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -225,9 +287,11 @@
                                         <label for="bag_weight" class="mb-1.5 block text-sm font-semibold text-slate-700">
                                             Bag Weight
                                         </label>
-                                        <input id="bag_weight" type="number" name="bag_weight" x-model.number="bagWeight" min="0" step="0.001" placeholder="Example: 50"
+                                        <input id="bag_weight" type="number" name="bag_weight" x-model.number="bagWeight" min="0" step="0.001" placeholder="Optional. Example: 50"
                                             class="w-full rounded-xl border px-4 py-3 text-sm text-slate-700 shadow-sm focus:border-green-500 focus:ring-green-500 @error('bag_weight') border-red-400 @else border-slate-300 @enderror">
-                                        <p class="mt-1 text-xs text-slate-500">How many KG/base units are inside one bag.</p>
+                                        <p class="mt-1 text-xs text-slate-500">
+                                            Optional. Required only when selling by bag. Example: 1 bag = 50 KG.
+                                        </p>
                                         @error('bag_weight')
                                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                                         @enderror
@@ -237,12 +301,37 @@
                                         <label for="bag_price" class="mb-1.5 block text-sm font-semibold text-slate-700">
                                             Bag Selling Price
                                         </label>
-                                        <input id="bag_price" type="number" name="bag_price" x-model.number="bagPrice" min="0" step="0.01" placeholder="Example: 5000"
+                                        <input id="bag_price" type="number" name="bag_price" x-model.number="bagPrice" min="0" step="0.01" placeholder="Optional. Example: 5000"
                                             class="w-full rounded-xl border px-4 py-3 text-sm text-slate-700 shadow-sm focus:border-green-500 focus:ring-green-500 @error('bag_price') border-red-400 @else border-slate-300 @enderror">
-                                        <p class="mt-1 text-xs text-slate-500">Price customer pays for one full bag.</p>
+                                        <p class="mt-1 text-xs text-slate-500">
+                                            Optional. Required only when bag weight is entered.
+                                        </p>
                                         @error('bag_price')
                                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                                         @enderror
+                                    </div>
+                                </div>
+
+                                <div class="mt-5 rounded-2xl border border-green-200 bg-white p-4">
+                                    <h4 class="text-sm font-bold text-slate-800">Selling Examples</h4>
+                                    <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+                                        <div class="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+                                            <p class="text-xs font-bold text-slate-500">KG Only</p>
+                                            <p class="mt-1 text-sm text-slate-700">KG Price = 150</p>
+                                            <p class="text-sm text-slate-700">Bag fields empty</p>
+                                        </div>
+
+                                        <div class="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+                                            <p class="text-xs font-bold text-slate-500">Bag Only</p>
+                                            <p class="mt-1 text-sm text-slate-700">KG Price empty</p>
+                                            <p class="text-sm text-slate-700">Bag Weight + Bag Price filled</p>
+                                        </div>
+
+                                        <div class="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+                                            <p class="text-xs font-bold text-slate-500">Both</p>
+                                            <p class="mt-1 text-sm text-slate-700">KG Price filled</p>
+                                            <p class="text-sm text-slate-700">Bag Weight + Bag Price filled</p>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -289,7 +378,7 @@
 
                             <div class="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-5">
                                 <h4 class="text-sm font-bold text-slate-800">Stock Preview</h4>
-                                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-4">
                                     <div class="rounded-xl bg-white p-4 ring-1 ring-slate-200">
                                         <p class="text-xs font-medium text-slate-500">Base Stock</p>
                                         <p class="mt-1 text-lg font-bold text-slate-800">
@@ -305,6 +394,11 @@
                                     <div class="rounded-xl bg-white p-4 ring-1 ring-slate-200">
                                         <p class="text-xs font-medium text-slate-500">Bag Price</p>
                                         <p class="mt-1 text-lg font-bold text-slate-800" x-text="money(bagPrice)"></p>
+                                    </div>
+
+                                    <div class="rounded-xl bg-white p-4 ring-1 ring-slate-200">
+                                        <p class="text-xs font-medium text-slate-500">Bag Price Per Base Unit</p>
+                                        <p class="mt-1 text-lg font-bold text-slate-800" x-text="money(bagUnitPrice())"></p>
                                     </div>
                                 </div>
                             </div>

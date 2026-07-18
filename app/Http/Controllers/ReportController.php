@@ -7,6 +7,7 @@ use App\Models\Expense;
 use App\Models\Sale;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -17,7 +18,11 @@ class ReportController extends Controller
         $data = $this->buildReportData($request);
 
         if ($request->get('export') === 'pdf') {
-            $fileName = 'sales-profit-report-' . Carbon::parse($data['from'])->format('Y-m-d') . '-to-' . Carbon::parse($data['to'])->format('Y-m-d') . '.pdf';
+            $fileName = 'sales-profit-report-' .
+                Carbon::parse($data['from'])->format('Y-m-d') .
+                '-to-' .
+                Carbon::parse($data['to'])->format('Y-m-d') .
+                '.pdf';
 
             return Pdf::loadView('reports.pdf', $data)
                 ->setPaper('a4', 'landscape')
@@ -25,7 +30,11 @@ class ReportController extends Controller
         }
 
         if ($request->get('export') === 'excel') {
-            $fileName = 'sales-profit-report-' . Carbon::parse($data['from'])->format('Y-m-d') . '-to-' . Carbon::parse($data['to'])->format('Y-m-d') . '.xlsx';
+            $fileName = 'sales-profit-report-' .
+                Carbon::parse($data['from'])->format('Y-m-d') .
+                '-to-' .
+                Carbon::parse($data['to'])->format('Y-m-d') .
+                '.xlsx';
 
             return Excel::download(new SalesProfitReportExport($data), $fileName);
         }
@@ -35,13 +44,18 @@ class ReportController extends Controller
 
     private function buildReportData(Request $request): array
     {
+        $timezone = config('app.timezone', 'Asia/Colombo');
         $period = $request->get('period', 'daily');
 
         [$from, $to] = $this->resolveDateRange(
             $period,
             $request->from,
-            $request->to
+            $request->to,
+            $timezone
         );
+
+        $expenseFrom = $from->copy()->timezone($timezone)->toDateString();
+        $expenseTo = $to->copy()->timezone($timezone)->toDateString();
 
         $sales = Sale::with('items.product')
             ->whereBetween('created_at', [$from, $to])
@@ -58,8 +72,25 @@ class ReportController extends Controller
         $productPerformance = [];
         $dailyProfitRows = [];
 
+        foreach (CarbonPeriod::create($expenseFrom, $expenseTo) as $date) {
+            $dateKey = $date->toDateString();
+
+            $dailyProfitRows[$dateKey] = [
+                'date' => $dateKey,
+                'transactions' => 0,
+                'sales' => 0,
+                'cost' => 0,
+                'gross_profit' => 0,
+                'expenses' => 0,
+                'net_profit' => 0,
+            ];
+        }
+
         foreach ($sales as $sale) {
-            $saleDate = $sale->created_at->toDateString();
+            $saleDate = $sale->created_at
+                ->copy()
+                ->timezone($timezone)
+                ->toDateString();
 
             if (!isset($dailyProfitRows[$saleDate])) {
                 $dailyProfitRows[$saleDate] = [
@@ -111,30 +142,30 @@ class ReportController extends Controller
 
         $grossProfit = $totalSales - $totalCost;
 
-        $expenseFrom = Carbon::parse($from)->toDateString();
-        $expenseTo = Carbon::parse($to)->toDateString();
+        $expenseQuery = Expense::query()
+            ->whereDate('expense_date', '>=', $expenseFrom)
+            ->whereDate('expense_date', '<=', $expenseTo);
 
-        $totalExpenses = Expense::whereBetween('expense_date', [$expenseFrom, $expenseTo])
-            ->sum('amount');
+        $totalExpenses = (clone $expenseQuery)->sum('amount');
 
         $netProfit = $grossProfit - $totalExpenses;
 
-        $expenseBreakdown = Expense::selectRaw('category, SUM(amount) as total, COUNT(*) as count')
-            ->whereBetween('expense_date', [$expenseFrom, $expenseTo])
+        $expenseBreakdown = (clone $expenseQuery)
+            ->selectRaw('category, SUM(amount) as total, COUNT(*) as count')
             ->groupBy('category')
             ->orderByDesc('total')
             ->get();
 
         $expenseCategories = Expense::categories();
 
-        $dailyExpenses = Expense::selectRaw('expense_date as date, SUM(amount) as total')
-            ->whereBetween('expense_date', [$expenseFrom, $expenseTo])
-            ->groupBy('expense_date')
-            ->orderBy('expense_date')
+        $dailyExpenses = (clone $expenseQuery)
+            ->selectRaw('DATE(expense_date) as date, SUM(amount) as total')
+            ->groupByRaw('DATE(expense_date)')
+            ->orderByRaw('DATE(expense_date)')
             ->get();
 
         foreach ($dailyExpenses as $expenseDay) {
-            $date = Carbon::parse($expenseDay->date)->toDateString();
+            $date = Carbon::parse($expenseDay->date, $timezone)->toDateString();
 
             if (!isset($dailyProfitRows[$date])) {
                 $dailyProfitRows[$date] = [
@@ -170,8 +201,8 @@ class ReportController extends Controller
         $dailyBreakdown = Sale::selectRaw('DATE(created_at) as date, SUM(total) as total, COUNT(*) as transactions')
             ->whereBetween('created_at', [$from, $to])
             ->where('status', 'completed')
-            ->groupBy('date')
-            ->orderBy('date')
+            ->groupByRaw('DATE(created_at)')
+            ->orderByRaw('DATE(created_at)')
             ->get();
 
         return compact(
@@ -214,32 +245,37 @@ class ReportController extends Controller
         return (float) $item->product->cost_price * $stockDeducted;
     }
 
-    private function resolveDateRange(string $period, ?string $customFrom, ?string $customTo): array
+    private function resolveDateRange(string $period, ?string $customFrom, ?string $customTo, string $timezone): array
     {
         return match ($period) {
             'daily' => [
-                Carbon::today()->startOfDay(),
-                Carbon::today()->endOfDay(),
+                Carbon::today($timezone)->startOfDay(),
+                Carbon::today($timezone)->endOfDay(),
             ],
 
             'weekly' => [
-                Carbon::now()->startOfWeek(),
-                Carbon::now()->endOfWeek(),
+                Carbon::now($timezone)->startOfWeek()->startOfDay(),
+                Carbon::now($timezone)->endOfWeek()->endOfDay(),
             ],
 
             'monthly' => [
-                Carbon::now()->startOfMonth(),
-                Carbon::now()->endOfMonth(),
+                Carbon::now($timezone)->startOfMonth()->startOfDay(),
+                Carbon::now($timezone)->endOfMonth()->endOfDay(),
             ],
 
             'custom' => [
-                $customFrom ? Carbon::parse($customFrom)->startOfDay() : Carbon::today()->startOfDay(),
-                $customTo ? Carbon::parse($customTo)->endOfDay() : Carbon::today()->endOfDay(),
+                $customFrom
+                    ? Carbon::parse($customFrom, $timezone)->startOfDay()
+                    : Carbon::today($timezone)->startOfDay(),
+
+                $customTo
+                    ? Carbon::parse($customTo, $timezone)->endOfDay()
+                    : Carbon::today($timezone)->endOfDay(),
             ],
 
             default => [
-                Carbon::today()->startOfDay(),
-                Carbon::today()->endOfDay(),
+                Carbon::today($timezone)->startOfDay(),
+                Carbon::today($timezone)->endOfDay(),
             ],
         };
     }

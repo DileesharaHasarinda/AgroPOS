@@ -30,7 +30,7 @@ class POSController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001'],
-            'items.*.sale_unit' => ['nullable', 'in:kg,bag,base'],
+            'items.*.sale_unit' => ['required', 'in:kg,bag,base'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'tax' => ['nullable', 'numeric', 'min:0'],
             'paid_amount' => ['required', 'numeric', 'min:0'],
@@ -68,14 +68,14 @@ class POSController extends Controller
                 }
 
                 $quantity = (float) $item['quantity'];
-                $saleUnit = $item['sale_unit'] ?? 'kg';
+                $saleUnit = $item['sale_unit'];
 
                 if ($saleUnit === 'bag') {
                     $bagWeight = (float) ($product->bag_weight ?? 0);
                     $bagPrice = (float) ($product->bag_price ?? 0);
 
                     if ($bagWeight <= 0 || $bagPrice <= 0) {
-                        abort(422, "{$product->name} does not support bag selling.");
+                        abort(422, "{$product->name} cannot be sold as bags. Please set bag weight and bag price.");
                     }
 
                     $unitPrice = $bagPrice;
@@ -83,8 +83,14 @@ class POSController extends Controller
                     $stockDeducted = $quantity * $bagWeight;
                     $costPrice = (float) $product->cost_price * $bagWeight;
                 } else {
+                    $kgPrice = (float) ($product->kg_price ?? 0);
+
+                    if ($kgPrice <= 0) {
+                        abort(422, "{$product->name} cannot be sold by KG/Unit. This product is configured as bag-only.");
+                    }
+
                     $saleUnit = $product->unit === 'kg' ? 'kg' : 'base';
-                    $unitPrice = (float) ($product->kg_price ?: $product->selling_price);
+                    $unitPrice = $kgPrice;
                     $unitLabel = strtoupper($product->unit ?: 'Unit');
                     $stockDeducted = $quantity;
                     $costPrice = (float) $product->cost_price;
@@ -115,7 +121,10 @@ class POSController extends Controller
                 $product = $products[$productId];
 
                 if ((float) $product->stock_quantity < (float) $deductQty) {
-                    abort(422, "Insufficient stock for {$product->name}. Available: {$product->stock_quantity} {$product->unit}");
+                    abort(
+                        422,
+                        "Insufficient stock for {$product->name}. Available: {$product->stock_quantity} {$product->unit}"
+                    );
                 }
             }
 
@@ -183,14 +192,15 @@ class POSController extends Controller
     private function generateInvoiceNo(): string
     {
         $deviceId = env('DEVICE_ID', 'LOCAL-PC-01');
+        $date = now()->format('Ymd');
 
         $lastSale = Sale::whereDate('created_at', today())
-            ->where('invoice_no', 'like', $deviceId . '-' . now()->format('Ymd') . '-%')
+            ->where('invoice_no', 'like', $deviceId . '-' . $date . '-%')
             ->latest('id')
             ->first();
 
         $nextNumber = $lastSale ? ((int) substr($lastSale->invoice_no, -5)) + 1 : 1;
 
-        return $deviceId . '-' . now()->format('Ymd') . '-' . str_pad($nextNumber, 5, '0', STR_PAD_LEFT);
+        return $deviceId . '-' . $date . '-' . str_pad($nextNumber, 5, '0', STR_PAD_LEFT);
     }
 }
